@@ -81,6 +81,23 @@ test("stt with a key forwards audio to the provider and returns the transcript (
   await s.close();
 });
 
+test("stt strips the codec suffix browsers add (Sarvam rejects audio/webm;codecs=opus) and names the file by type", async () => {
+  const seen = [];
+  const fetchImpl = async (_u, opts) => { const f = opts.body.get("file"); seen.push({ type: f.type, name: f.name, lang: opts.body.get("language_code") }); return { ok: true, status: 200, json: async () => ({ transcript: "x" }) }; };
+  const s = await boot({ SARVAM_API_KEY: "k" }, { fetchImpl });
+  for (const ct of ["audio/webm;codecs=opus", "audio/webm; codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/wav", "application/x-weird", ""]) {
+    await s.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": ct || "application/octet-stream" } });
+  }
+  assert.deepEqual(seen.map((x) => [x.type, x.name]), [["audio/webm", "audio.webm"], ["audio/webm", "audio.webm"], ["audio/mp4", "audio.mp4"], ["audio/wav", "audio.wav"], ["application/octet-stream", "audio.bin"], ["application/octet-stream", "audio.bin"]]);
+  assert.ok(seen.every((x) => !x.type.includes(";")));
+  assert.equal(seen[0].lang, "mr-IN");
+  await s.close();
+  const auto = await boot({ SARVAM_API_KEY: "k", STT_LANG: "unknown" }, { fetchImpl });
+  await auto.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": "audio/webm" } });
+  assert.equal(seen[seen.length - 1].lang, "unknown");
+  await auto.close();
+});
+
 test("stt upstream failure is a problem+json that never echoes the key", async () => {
   const s = await boot({ SARVAM_API_KEY: "secret-key-123" }, { fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}) }) });
   const r = await s.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": "audio/webm" } });

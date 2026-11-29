@@ -11,6 +11,9 @@ import { ProblemError, sendProblem } from "./src/problem.js";
 import { Store } from "./src/store.js";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+// Audio types Sarvam speech-to-text accepts (read from its own error message on 2026-11-29).
+const STT_MIME = new Set(["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/aac", "audio/ogg", "audio/opus", "audio/flac", "audio/mp4", "audio/x-m4a", "audio/amr", "audio/webm", "video/webm", "application/octet-stream"]);
+const STT_EXT = { "audio/webm": "webm", "video/webm": "webm", "audio/mp4": "mp4", "audio/x-m4a": "m4a", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/ogg": "ogg", "audio/opus": "opus", "audio/aac": "aac", "audio/flac": "flac", "audio/amr": "amr" };
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png" };
 
 /** Build the server. All config comes from env so tests can inject their own. No key is ever required to boot. */
@@ -23,6 +26,7 @@ export function createApp(env = process.env, deps = {}) {
     geminiKey: env.GEMINI_API_KEY || "",
     geminiModel: env.GEMINI_MODEL || "gemini-2.5-flash",
     sttModel: env.STT_MODEL || "saaras:v3",
+    sttLang: env.STT_LANG || "mr-IN",
     voiceEnabled: env.VOICE_ENABLED !== "0",
     ttsVoice: env.SARVAM_VOICE || "ritu",
     ttsLang: env.SARVAM_LANG || "",
@@ -93,10 +97,13 @@ export function createApp(env = process.env, deps = {}) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 6000);
     try {
+      // Browsers label recordings "audio/webm;codecs=opus"; Sarvam rejects the codec suffix with a 400 but accepts the plain type.
+      let mime = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+      if (!STT_MIME.has(mime)) mime = "application/octet-stream";
       const form = new FormData();
-      form.append("file", new Blob([audio], { type: req.headers["content-type"] || "audio/webm" }), "audio.webm");
+      form.append("file", new Blob([audio], { type: mime }), `audio.${STT_EXT[mime] || "bin"}`);
       form.append("model", cfg.sttModel);
-      form.append("language_code", "mr-IN");
+      form.append("language_code", cfg.sttLang);
       const r = await fetchImpl("https://api.sarvam.ai/speech-to-text", { method: "POST", headers: { "api-subscription-key": cfg.sarvamKey }, body: form, signal: ctl.signal });
       if (!r.ok) throw new ProblemError("STT_UPSTREAM", `Speech service returned status ${r.status}.`);
       const j = await r.json();
