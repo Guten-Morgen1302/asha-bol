@@ -4,3 +4,12 @@ runtime-data/
 .env.*
 !.env.example
 *.log
+
+# demo video
+video/node_modules/
+video/out/
+video/public/clips/
+video/record/raw/
+video/record/audio/
+video/record/demo-recording.mp4
+runtime-rec/
