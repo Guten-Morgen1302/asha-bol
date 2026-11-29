@@ -1,0 +1,18 @@
+{
+  "asha": { "name": "Sangita Pawar", "note": "fictional" },
+  "women": [
+    { "name": "Sunita Jadhav", "months": 7, "last_bp": "118/76", "anc_logged": 2 },
+    { "name": "Meena Shinde", "months": 8, "last_bp": "124/80", "anc_logged": 1 },
+    { "name": "Kavita Gawade", "months": 5, "last_bp": "112/72", "anc_logged": 1 },
+    { "name": "Rekha Gaikwad", "months": 6, "last_bp": "116/74", "anc_logged": 1 },
+    { "name": "Anita More", "months": 4, "last_bp": "110/70", "anc_logged": 1 },
+    { "name": "Lata Kale", "months": 9, "last_bp": "120/78", "anc_logged": 1 }
+  ],
+  "samples": [
+    { "id": 1, "woman": "Sunita Jadhav", "text": "Sunita Jadhav, saat mahine, BP ekshe dahaa by sattar, Hb nau point don, IFA goli dilya tees, payanna sooj aahe, bleeding nahi, baby movement normal, pudhchi visit don athavadyanni.", "expect": "BP 110/70, Hb 9.2 amber advice, swelling amber note, no referral, next visit +14 days" },
+    { "id": 2, "woman": "Meena Shinde", "text": "Meena Shinde, aathva mahina, BP one fifty by hundred, Hb saat point ek, doke dukhtay ani dhundhi yetey, goli dili, pudhchya athavadyat.", "expect": "High BP and Possible pre-eclampsia; Hb 7.1 asks the digit question" },
+    { "id": 3, "woman": "Kavita Gawade", "text": "Kavita Gawade, paanch mahine, weight chauvan kilo, kal bleeding hui thi, baby movement abhi mehsoos nahi ho raha, BP nahi liya.", "expect": "Bleeding and Reduced baby movement; BP not recorded" },
+    { "id": 4, "woman": "Rekha Gaikwad", "text": "Rekha Gaikwad, sahavaa mahina, BP sattar by ekshe dahaa, Hb dahaa, goli dilya.", "expect": "BP red: Did you mean 110/70? Hb 10 amber advice" },
+    { "id": 5, "woman": "Anita More", "text": "Anita More, char mahine, doke dukhtay, BP nahi, Hb nau.", "expect": "Asks BP kiti once; if skipped, Headache BP unknown: refer today" }
+  ]
+}

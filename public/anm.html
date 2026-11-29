@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ASHA Bol: nurse list</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="banner">Demo: fictional data only. Not medical advice. Read-only list, no login.</div>
+  <header class="top">
+    <h1>Nurse list (ANM)</h1>
+    <nav><a class="small" href="/">New visit</a></nav>
+  </header>
+  <main>
+    <label><input id="onlyFlagged" type="checkbox" /> Flagged only</label>
+    <p id="empty" class="muted" hidden>No visits saved yet. Save one from the first screen.</p>
+    <table id="tbl" hidden>
+      <thead><tr><th>Woman</th><th>Flags</th><th>BP</th><th>Hb</th><th>Saved</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <script type="module" src="/anm.js"></script>
+</body>
+</html>

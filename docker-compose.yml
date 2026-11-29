@@ -1,0 +1,25 @@
+# docker compose up
+# Starts with NO .env file and NO keys. Every key is optional; a feature that needs one shows "key not set".
+services:
+  app:
+    build: .
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      SARVAM_API_KEY: "${SARVAM_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      STT_MODEL: "${STT_MODEL:-saaras:v3}"
+      EXTRACT_MODEL: "${EXTRACT_MODEL:-claude-sonnet-5-5}"
+      DEMO_PASSCODE: "${DEMO_PASSCODE:-}"
+      DAILY_PAID_CALL_CAP: "${DAILY_PAID_CALL_CAP:-300}"
+      RATE_LIMIT_PER_MIN: "${RATE_LIMIT_PER_MIN:-120}"
+      TRACKER_BUNDLE_SIZE: "${TRACKER_BUNDLE_SIZE:-4}"
+      TRACKER_BUNDLE_RS: "${TRACKER_BUNDLE_RS:-300}"
+    volumes:
+      - ashabol-data:/data
+    restart: unless-stopped
+
+volumes:
+  ashabol-data:

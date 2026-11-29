@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="mr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ASHA Bol</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#0b5d4b" />
+</head>
+<body>
+  <div id="banner" class="banner"></div>
+  <header class="top">
+    <h1>ASHA Bol</h1>
+    <nav>
+      <button id="langBtn" class="small" type="button"></button>
+      <a id="anmLink" class="small" href="/anm"></a>
+    </nav>
+  </header>
+
+  <main>
+    <p id="notice" class="notice" hidden></p>
+
+    <section id="screen-home">
+      <p id="asha" class="muted"></p>
+      <h2 data-i="women"></h2>
+      <div id="women" class="cards"></div>
+
+      <h2 data-i="speak"></h2>
+      <button id="mic" class="mic" type="button"><span id="micLabel"></span></button>
+      <p id="status" class="status" role="status"></p>
+
+      <h2 data-i="samples"></h2>
+      <div id="samples" class="chips"></div>
+
+      <details class="typed">
+        <summary data-i="typeInstead"></summary>
+        <textarea id="typed" rows="3" placeholder="Meena Shinde, aathva mahina, BP one fifty by hundred, Hb saat point ek"></textarea>
+        <button id="typedGo" type="button" class="primary"></button>
+      </details>
+    </section>
+
+    <section id="screen-confirm" hidden>
+      <h2 data-i="confirmTitle"></h2>
+      <p id="woman-line" class="womanline"></p>
+      <p id="transcript" class="transcript"></p>
+      <p id="extractNote" class="muted"></p>
+
+      <div class="grid" id="form">
+        <label>months <input id="f_months" type="number" inputmode="numeric" min="1" max="9" /></label>
+        <label>BP sys <input id="f_sys" type="number" inputmode="numeric" /></label>
+        <label>BP dia <input id="f_dia" type="number" inputmode="numeric" /></label>
+        <label>Hb <input id="f_hb" type="number" inputmode="decimal" step="0.1" /></label>
+        <label>kg <input id="f_weight" type="number" inputmode="decimal" step="0.1" /></label>
+        <label>date <input id="f_date" type="date" /></label>
+        <label>iron <select id="f_iron"><option value="">-</option><option value="true">yes</option><option value="false">no</option></select></label>
+        <label>swelling <select id="f_swelling"><option value="">-</option><option value="true">yes</option><option value="false">no</option></select></label>
+      </div>
+      <p id="fieldErrors" class="errors" role="alert"></p>
+
+      <div id="readback" class="readback">
+        <p id="readbackText" class="bigtext"></p>
+        <div class="row">
+          <button id="speak" type="button" class="small"></button>
+          <button id="confirmRB" type="button" class="primary"></button>
+        </div>
+        <p id="rbState" class="muted"></p>
+      </div>
+
+      <div id="askbp" class="askbp" hidden>
+        <p id="askbpText" class="bigtext"></p>
+        <button id="noBp" type="button" class="small"></button>
+      </div>
+
+      <h3 data-i="safetyTitle"></h3>
+      <div id="safety"></div>
+
+      <div id="preview" class="preview"></div>
+
+      <div class="row">
+        <button id="back" type="button" class="small"></button>
+        <button id="save" type="button" class="primary" disabled></button>
+      </div>
+      <p id="saveMsg" class="errors" role="alert"></p>
+    </section>
+
+    <section id="screen-result" hidden>
+      <h2 id="resultTitle"></h2>
+      <div id="flags"></div>
+      <p id="tracker" class="tracker"></p>
+      <div class="row">
+        <button id="copy" type="button" class="small"></button>
+        <button id="again" type="button" class="primary"></button>
+      </div>
+      <pre id="json" class="json" hidden></pre>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

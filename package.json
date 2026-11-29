@@ -1,0 +1,13 @@
+{
+  "name": "asha-bol",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voice-first antenatal visit capture for ASHA workers. Demo with fictional data only.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "reset": "node scripts/reset.js"
+  }
+}
