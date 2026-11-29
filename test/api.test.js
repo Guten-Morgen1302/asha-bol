@@ -28,7 +28,11 @@ test("boots with no keys: health shows keys not set; main page and /anm load", a
   try {
     const h = await s.call("/api/health");
     assert.equal(h.status, 200);
-    assert.deepEqual(h.body.keys, { sarvam: false, gemini: false, anthropic: false });
+    assert.deepEqual(h.body.keys, { elevenlabs: false, gemini: false, anthropic: false, sarvam: false });
+    assert.equal(h.body.voice_provider, null);
+    assert.equal(h.body.stt, false);
+    assert.equal(h.body.tts, false);
+    assert.equal(h.body.voice_error, null);
     const page = await s.call("/");
     assert.equal(page.status, 200);
     assert.match(String(page.body), /ASHA Bol/);
@@ -67,42 +71,6 @@ test("stt with no key returns problem+json STT_KEY_NOT_SET with a correlation id
   assert.equal(r.body.code, "STT_KEY_NOT_SET");
   assert.ok(r.body.correlation_id);
   assert.ok(r.body.type && r.body.title && r.body.detail);
-  await s.close();
-});
-
-test("stt with a key forwards audio to the provider and returns the transcript (mocked)", async () => {
-  let seen;
-  const fetchImpl = async (url, opts) => { seen = { url, key: opts.headers["api-subscription-key"] }; return { ok: true, status: 200, json: async () => ({ transcript: "namaskar" }) }; };
-  const s = await boot({ SARVAM_API_KEY: "k" }, { fetchImpl });
-  const r = await s.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": "audio/webm" } });
-  assert.equal(r.body.transcript, "namaskar");
-  assert.match(seen.url, /sarvam/);
-  assert.equal(seen.key, "k");
-  await s.close();
-});
-
-test("stt strips the codec suffix browsers add (Sarvam rejects audio/webm;codecs=opus) and names the file by type", async () => {
-  const seen = [];
-  const fetchImpl = async (_u, opts) => { const f = opts.body.get("file"); seen.push({ type: f.type, name: f.name, lang: opts.body.get("language_code") }); return { ok: true, status: 200, json: async () => ({ transcript: "x" }) }; };
-  const s = await boot({ SARVAM_API_KEY: "k" }, { fetchImpl });
-  for (const ct of ["audio/webm;codecs=opus", "audio/webm; codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/wav", "application/x-weird", ""]) {
-    await s.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": ct || "application/octet-stream" } });
-  }
-  assert.deepEqual(seen.map((x) => [x.type, x.name]), [["audio/webm", "audio.webm"], ["audio/webm", "audio.webm"], ["audio/mp4", "audio.mp4"], ["audio/wav", "audio.wav"], ["application/octet-stream", "audio.bin"], ["application/octet-stream", "audio.bin"]]);
-  assert.ok(seen.every((x) => !x.type.includes(";")));
-  assert.equal(seen[0].lang, "mr-IN");
-  await s.close();
-  const auto = await boot({ SARVAM_API_KEY: "k", STT_LANG: "unknown" }, { fetchImpl });
-  await auto.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": "audio/webm" } });
-  assert.equal(seen[seen.length - 1].lang, "unknown");
-  await auto.close();
-});
-
-test("stt upstream failure is a problem+json that never echoes the key", async () => {
-  const s = await boot({ SARVAM_API_KEY: "secret-key-123" }, { fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}) }) });
-  const r = await s.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": "audio/webm" } });
-  assert.equal(r.body.code, "STT_UPSTREAM");
-  assert.doesNotMatch(JSON.stringify(r.body), /secret-key-123/);
   await s.close();
 });
 
@@ -199,7 +167,7 @@ test("passcode: required on writes when DEMO_PASSCODE is set, reads stay open", 
 });
 
 test("paid-call cap returns SPEND_CAP and samples still work", async () => {
-  const s = await boot({ SARVAM_API_KEY: "k", DAILY_PAID_CALL_CAP: "0" });
+  const s = await boot({ ELEVENLABS_API_KEY: "k", DAILY_PAID_CALL_CAP: "0" });
   const r = await s.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": "audio/webm" } });
   assert.equal(r.body.code, "SPEND_CAP");
   const ex = await s.call("/api/extract", { method: "POST", body: JSON.stringify({ transcript: "Lata Kale, BP 120/80" }) });
@@ -207,67 +175,113 @@ test("paid-call cap returns SPEND_CAP and samples still work", async () => {
   await s.close();
 });
 
-// ---- spoken read-back (Sarvam text-to-speech) ----
-const ttsOk = (calls) => async (url, opts) => { calls.push({ url, body: JSON.parse(opts.body), key: opts.headers["api-subscription-key"] }); return { ok: true, status: 200, json: async () => ({ audios: ["QVVESU8="] }) }; };
-const tts = (call, body) => call("/api/tts", { method: "POST", body: JSON.stringify(body) });
+// ---- ElevenLabs as the voice provider ----
+const mp3 = () => new Uint8Array(400).fill(7).buffer;
 
-test("tts with no key: problem+json TTS_KEY_NOT_SET, health says tts false, no outbound call", async () => {
+test("elevenlabs stt: key in xi-api-key header, scribe model, codec suffix stripped, transcript from .text", async () => {
+  let seen;
+  const fetchImpl = async (url, opts) => { const f = opts.body.get("file"); seen = { url, key: opts.headers["xi-api-key"], model: opts.body.get("model_id"), lang: opts.body.get("language_code"), type: f.type, name: f.name, events: opts.body.get("tag_audio_events") }; return { ok: true, status: 200, json: async () => ({ text: "बीपी १५० बाय १००", language_code: "mar" }) }; };
+  const s = await boot({ ELEVENLABS_API_KEY: "ek" }, { fetchImpl });
+  const r = await s.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": "audio/webm;codecs=opus" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.transcript, "बीपी १५० बाय १००");
+  assert.equal(r.body.provider, "elevenlabs");
+  assert.equal(seen.url, "https://api.elevenlabs.io/v1/speech-to-text");
+  assert.equal(seen.key, "ek");
+  assert.equal(seen.model, "scribe_v1");
+  assert.equal(seen.lang, null);
+  assert.equal(seen.type, "audio/webm");
+  assert.equal(seen.name, "audio.webm");
+  assert.equal(seen.events, "false");
+  await s.close();
+  const withLang = await boot({ ELEVENLABS_API_KEY: "ek", ELEVENLABS_STT_LANG: "mar" }, { fetchImpl });
+  await withLang.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": "audio/wav" } });
+  assert.equal(seen.lang, "mar");
+  await withLang.close();
+});
+
+test("elevenlabs tts: voice id in the path, model in the body, mp3 returned as base64 with audio/mpeg, digits only", async () => {
+  const calls = [];
+  const fetchImpl = async (url, opts) => { calls.push({ url, key: opts.headers["xi-api-key"], body: JSON.parse(opts.body) }); return { ok: true, status: 200, arrayBuffer: async () => mp3() }; };
+  const s = await boot({ ELEVENLABS_API_KEY: "ek", ELEVENLABS_VOICE_ID: "voice123", ELEVENLABS_TTS_MODEL: "eleven_test" }, { fetchImpl });
+  const r = await tts(s.call, { bp_systolic: 150, bp_diastolic: 100, haemoglobin: 7.1, lang: "en" });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.provider, "elevenlabs");
+  assert.equal(r.body.mime, "audio/mpeg");
+  assert.equal(Buffer.from(r.body.audio, "base64").length, 400);
+  assert.match(calls[0].url, /^https:\/\/api\.elevenlabs\.io\/v1\/text-to-speech\/voice123\?output_format=mp3_44100_128$/);
+  assert.equal(calls[0].key, "ek");
+  assert.equal(calls[0].body.model_id, "eleven_test");
+  assert.equal(calls[0].body.text, "B P one five zero over one zero zero. H B seven point one. Correct?");
+  const free = await tts(s.call, { bleeding: true, text: "refer today" });
+  assert.equal(free.status, 400);
+  const again = await tts(s.call, { bp_systolic: 150, bp_diastolic: 100, haemoglobin: 7.1, lang: "en" });
+  assert.equal(again.body.cached, true);
+  assert.equal(calls.length, 1);
+  await s.close();
+});
+
+test("elevenlabs failures are problem+json and never echo the key; empty audio is an error", async () => {
+  const s = await boot({ ELEVENLABS_API_KEY: "secret-eleven-key" }, { fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) }) });
+  const t1 = await tts(s.call, { bp_systolic: 150, bp_diastolic: 100 });
+  assert.equal(t1.body.code, "TTS_UPSTREAM");
+  const st = await s.call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": "audio/wav" } });
+  assert.equal(st.body.code, "STT_UPSTREAM");
+  assert.doesNotMatch(JSON.stringify([t1.body, st.body]), /secret-eleven-key/);
+  await s.close();
+  const empty = await boot({ ELEVENLABS_API_KEY: "e" }, { fetchImpl: async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(10) }) });
+  assert.equal((await tts(empty.call, { bp_systolic: 150, bp_diastolic: 100 })).body.code, "TTS_UPSTREAM");
+  await empty.close();
+});
+
+// ---- shared helpers for the voice tests ----
+const eleven401 = { ok: false, status: 401, json: async () => ({ detail: { status: "detected_unusual_activity", message: "Free Tier access has been disabled" } }), arrayBuffer: async () => new ArrayBuffer(0) };
+const ttsOk = (calls) => async (url, opts) => { calls.push({ url, key: opts.headers["xi-api-key"], body: JSON.parse(opts.body) }); return { ok: true, status: 200, arrayBuffer: async () => mp3() }; };
+const tts = (call, body) => call("/api/tts", { method: "POST", body: JSON.stringify(body) });
+const stt = (call, type = "audio/webm") => call("/api/stt", { method: "POST", body: Buffer.alloc(500), headers: { "content-type": type } });
+
+test("no voice key: tts and stt say key not set, health says off, and nothing is sent anywhere", async () => {
   const calls = [];
   const s = await boot({}, { fetchImpl: ttsOk(calls) });
-  assert.equal((await s.call("/api/health")).body.tts, false);
+  const h = (await s.call("/api/health")).body;
+  assert.equal(h.tts, false);
+  assert.equal(h.stt, false);
+  assert.equal(h.voice_provider, null);
   const r = await tts(s.call, { bp_systolic: 150, bp_diastolic: 100 });
   assert.equal(r.status, 503);
   assert.equal(r.body.code, "TTS_KEY_NOT_SET");
+  assert.equal((await stt(s.call)).body.code, "STT_KEY_NOT_SET");
   assert.deepEqual(calls, []);
   await s.close();
 });
 
-test("tts with VOICE_ENABLED=0 behaves like no key even when a key is set", async () => {
+test("VOICE_ENABLED=0 turns the spoken read-back off but leaves speech-to-text on", async () => {
   const calls = [];
-  const s = await boot({ SARVAM_API_KEY: "k", VOICE_ENABLED: "0" }, { fetchImpl: ttsOk(calls) });
-  assert.equal((await s.call("/api/health")).body.tts, false);
+  const s = await boot({ ELEVENLABS_API_KEY: "k", VOICE_ENABLED: "0" }, { fetchImpl: ttsOk(calls) });
+  const h = (await s.call("/api/health")).body;
+  assert.equal(h.tts, false);
+  assert.equal(h.stt, true);
   assert.equal((await tts(s.call, { bp_systolic: 150, bp_diastolic: 100 })).body.code, "TTS_KEY_NOT_SET");
   assert.deepEqual(calls, []);
   await s.close();
 });
 
-test("tts with a key: sends digit-by-digit text only, key in header, returns audio", async () => {
-  const calls = [];
-  const s = await boot({ SARVAM_API_KEY: "k", SARVAM_VOICE: "ritu", SARVAM_TTS_MODEL: "bulbul:v3" }, { fetchImpl: ttsOk(calls) });
-  assert.equal((await s.call("/api/health")).body.tts, true);
-  const r = await tts(s.call, { bp_systolic: 150, bp_diastolic: 100, haemoglobin: 9.2, lang: "en" });
-  assert.equal(r.status, 200);
-  assert.equal(r.body.audio, "QVVESU8=");
-  assert.equal(r.body.provider, "sarvam");
-  assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /api\.sarvam\.ai\/text-to-speech$/);
-  assert.equal(calls[0].key, "k");
-  assert.equal(calls[0].body.speaker, "ritu");
-  assert.equal(calls[0].body.model, "bulbul:v3");
-  assert.equal(calls[0].body.target_language_code, "en-IN");
-  assert.equal(calls[0].body.text, "B P one five zero over one zero zero. H B nine point two. Correct?");
-  await s.close();
-});
-
 test("tts speaks only numbers: free text and danger signs sent by a client are never spoken", async () => {
   const calls = [];
-  const s = await boot({ SARVAM_API_KEY: "k" }, { fetchImpl: ttsOk(calls) });
-  const bad = await tts(s.call, { bp_systolic: "bleeding", bp_diastolic: 100 });
-  assert.equal(bad.status, 400);
-  const nothing = await tts(s.call, { text: "bleeding, refer today", bleeding: true });
-  assert.equal(nothing.status, 400);
+  const s = await boot({ ELEVENLABS_API_KEY: "k" }, { fetchImpl: ttsOk(calls) });
+  assert.equal((await tts(s.call, { bp_systolic: "bleeding", bp_diastolic: 100 })).status, 400);
+  assert.equal((await tts(s.call, { text: "bleeding, refer today", bleeding: true })).status, 400);
   const sneaky = await tts(s.call, { bp_systolic: 150, bp_diastolic: 100, text: "bleeding, refer today", bleeding: true, lang: "en" });
   assert.equal(sneaky.status, 200);
-  assert.ok(calls.every((c) => !/bleed|refer|danger/i.test(c.body.text)));
   assert.equal(calls.length, 1);
+  assert.ok(calls.every((c) => !/bleed|refer|danger/i.test(c.body.text)));
   await s.close();
 });
 
-test("tts follows the UI language: Marathi digits for mr, and repeated requests are served from cache", async () => {
+test("tts follows the UI language (Marathi digits for mr) and repeated requests come from cache", async () => {
   const calls = [];
-  const s = await boot({ SARVAM_API_KEY: "k" }, { fetchImpl: ttsOk(calls) });
+  const s = await boot({ ELEVENLABS_API_KEY: "k" }, { fetchImpl: ttsOk(calls) });
   const a = await tts(s.call, { bp_systolic: 110, bp_diastolic: 70, lang: "mr" });
-  assert.equal(calls[0].body.target_language_code, "mr-IN");
   assert.match(calls[0].body.text, /एक एक शून्य/);
   assert.match(calls[0].body.text, /बरोबर आहे का/);
   assert.equal(a.body.cached, undefined);
@@ -277,24 +291,70 @@ test("tts follows the UI language: Marathi digits for mr, and repeated requests 
   await s.close();
 });
 
-test("tts upstream failures are problem+json and never echo the key; the client then uses the browser voice", async () => {
-  const s = await boot({ SARVAM_API_KEY: "secret-key-xyz" }, { fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}) }) });
-  const r = await tts(s.call, { bp_systolic: 150, bp_diastolic: 100 });
-  assert.equal(r.status, 503);
-  assert.equal(r.body.code, "TTS_UPSTREAM");
-  assert.doesNotMatch(JSON.stringify(r.body), /secret-key-xyz/);
-  const empty = await boot({ SARVAM_API_KEY: "k" }, { fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ audios: [] }) }) });
-  assert.equal((await tts(empty.call, { bp_systolic: 150, bp_diastolic: 100 })).body.code, "TTS_UPSTREAM");
+test("tts and stt count against the paid-call cap", async () => {
+  const calls = [];
+  const s = await boot({ ELEVENLABS_API_KEY: "k", DAILY_PAID_CALL_CAP: "0" }, { fetchImpl: ttsOk(calls) });
+  assert.equal((await tts(s.call, { bp_systolic: 150, bp_diastolic: 100 })).body.code, "SPEND_CAP");
+  assert.equal((await stt(s.call)).body.code, "SPEND_CAP");
+  assert.deepEqual(calls, []);
   await s.close();
-  await empty.close();
 });
 
-test("tts counts against the paid-call cap", async () => {
-  const calls = [];
-  const s = await boot({ SARVAM_API_KEY: "k", DAILY_PAID_CALL_CAP: "0" }, { fetchImpl: ttsOk(calls) });
-  const r = await tts(s.call, { bp_systolic: 150, bp_diastolic: 100 });
-  assert.equal(r.body.code, "SPEND_CAP");
-  assert.deepEqual(calls, []);
+test("stt strips the codec suffix browsers add and names the file by type", async () => {
+  const seen = [];
+  const fetchImpl = async (_u, opts) => { const f = opts.body.get("file"); seen.push([f.type, f.name]); return { ok: true, status: 200, json: async () => ({ text: "x" }) }; };
+  const s = await boot({ ELEVENLABS_API_KEY: "k" }, { fetchImpl });
+  for (const ct of ["audio/webm;codecs=opus", "audio/webm; codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/wav", "application/x-weird"]) await stt(s.call, ct);
+  assert.deepEqual(seen, [["audio/webm", "audio.webm"], ["audio/webm", "audio.webm"], ["audio/mp4", "audio.mp4"], ["audio/wav", "audio.wav"], ["application/octet-stream", "audio.bin"]]);
+  assert.ok(seen.every(([type]) => !type.includes(";")));
+  await s.close();
+});
+
+test("a rejected key (401) pauses the voice: health says why, later calls skip the provider, and the key is never echoed", async () => {
+  let upstream = 0;
+  const s = await boot({ ELEVENLABS_API_KEY: "secret-eleven-key" }, { fetchImpl: async () => { upstream += 1; return eleven401; } });
+  assert.equal((await s.call("/api/health")).body.tts, true);
+  const first = await tts(s.call, { bp_systolic: 150, bp_diastolic: 100 });
+  assert.equal(first.status, 503);
+  assert.equal(first.body.code, "TTS_UPSTREAM");
+  assert.match(first.body.detail, /401/);
+  assert.match(first.body.detail, /detected_unusual_activity/);
+  assert.equal(upstream, 1);
+  const h = (await s.call("/api/health")).body;
+  assert.equal(h.tts, false);
+  assert.equal(h.stt, false);
+  assert.equal(h.voice_error.status, 401);
+  assert.equal(h.voice_error.reason, "detected_unusual_activity");
+  assert.ok(h.voice_error.retry_after > 0 && h.voice_error.retry_after <= 600);
+  const second = await tts(s.call, { bp_systolic: 140, bp_diastolic: 90 });
+  const third = await stt(s.call);
+  assert.equal(second.body.code, "TTS_UPSTREAM");
+  assert.equal(third.body.code, "STT_UPSTREAM");
+  assert.match(third.body.detail, /paused/);
+  assert.equal(upstream, 1, "no further calls reach the provider while paused");
+  assert.doesNotMatch(JSON.stringify([first.body, second.body, third.body, h]), /secret-eleven-key/);
+  await s.close();
+});
+
+test("other failures (500, timeout-style, empty audio) do not pause the voice", async () => {
+  const s = await boot({ ELEVENLABS_API_KEY: "k" }, { fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) }) });
+  assert.equal((await tts(s.call, { bp_systolic: 150, bp_diastolic: 100 })).body.code, "TTS_UPSTREAM");
+  assert.equal((await stt(s.call)).body.code, "STT_UPSTREAM");
+  const h = (await s.call("/api/health")).body;
+  assert.equal(h.tts, true);
+  assert.equal(h.stt, true);
+  assert.equal(h.voice_error, null);
+  await s.close();
+});
+
+test("a paused voice does not stop extraction, saving or the sample flow", async () => {
+  const s = await boot({ ELEVENLABS_API_KEY: "k" }, { fetchImpl: async () => eleven401 });
+  await tts(s.call, { bp_systolic: 150, bp_diastolic: 100 });
+  assert.equal((await s.call("/api/health")).body.stt, false);
+  const ex = await s.call("/api/extract", { method: "POST", body: JSON.stringify({ transcript: "Meena Shinde, BP one fifty by hundred, Hb saat point ek" }) });
+  assert.equal(ex.status, 200);
+  assert.equal(ex.body.fields.bp_systolic, 150);
+  assert.equal((await save(s.call)).status, 201);
   await s.close();
 });
 
@@ -306,4 +366,47 @@ test("static path traversal is refused and unknown routes are problem+json 404",
   assert.equal(n.status, 404);
   assert.equal(n.body.code, "NOT_FOUND");
   await s.close();
+});
+
+test("sarvam key: preferred voice provider; stt and tts use the sarvam api", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes("speech-to-text")) return { ok: true, status: 200, json: async () => ({ transcript: "नमस्कार" }) };
+    return { ok: true, status: 200, json: async () => ({ audios: ["QUJD"] }) };
+  };
+  const s = await boot({ SARVAM_API_KEY: "sk", ELEVENLABS_API_KEY: "ek" }, { fetchImpl });
+  try {
+    assert.equal((await s.call("/api/health")).body.voice_provider, "sarvam");
+    const stt = await s.call("/api/stt", { method: "POST", headers: { "content-type": "audio/webm;codecs=opus" }, body: Buffer.alloc(400, 1) });
+    assert.equal(stt.body.provider, "sarvam");
+    const t = await tts(s.call, { bp_systolic: 110, bp_diastolic: 70, haemoglobin: 9.2, lang: "mr" });
+    assert.equal(t.body.provider, "sarvam");
+    assert.equal(t.body.mime, "audio/wav");
+    assert.ok(calls.every((u) => u.includes("api.sarvam.ai")));
+  } finally { await s.close(); }
+});
+
+test("stt falls back to gemini: when the paid voice key is rejected (402) and when no voice key is set", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes("api.sarvam.ai")) return { ok: false, status: 402, json: async () => ({ error: { code: "insufficient_quota_error" } }) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "Sunita Jadhav 7 months BP 110 by 70" }] } }] }) };
+  };
+  const a = await boot({ SARVAM_API_KEY: "sk", GEMINI_API_KEY: "gk" }, { fetchImpl });
+  try {
+    const r = await a.call("/api/stt", { method: "POST", headers: { "content-type": "audio/webm;codecs=opus" }, body: Buffer.alloc(400, 1) });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.provider, "gemini");
+    assert.match(r.body.transcript, /Sunita/);
+    const h = (await a.call("/api/health")).body;
+    assert.equal(h.stt_provider, "gemini");
+    assert.equal(h.tts, false);
+  } finally { await a.close(); }
+  const b = await boot({ GEMINI_API_KEY: "gk" }, { fetchImpl });
+  try {
+    const r = await b.call("/api/stt", { method: "POST", headers: { "content-type": "audio/webm" }, body: Buffer.alloc(400, 1) });
+    assert.equal(r.body.provider, "gemini");
+  } finally { await b.close(); }
 });

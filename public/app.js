@@ -30,6 +30,8 @@ const I18N = {
     pickWoman: "आधी महिला निवडा", listening: "ऐकत आहे…", working: "तपासत आहे…", again2: "परत बोला",
     tracker: (m, n, rs) => `${n} पैकी ${m} तपासण्या नोंदवल्या. पूर्ण झाल्यावर Rs ${rs} (उदाहरण, काहीही पाठवले जात नाही)`,
     rbHint: "वाचून दाखवा दाबा, नंतर बरोबर आहे", strictHint: "हा आकडा धोकादायक किंवा सीमेजवळ आहे. अंक एक एक करून पुन्हा तपासा.",
+    confirmedBtn: "✓ पुष्टी झाली", confirmedMsg: "✓ बीपी आणि एचबी तपासले", needsTitle: "जतन करण्यासाठी बाकी: ",
+    needRb: "बीपी/एचबी वाचून पुष्टी करा", needFix: "चुकीचे आकडे दुरुस्त करा", needBp: "बीपी किती ते सांगा किंवा “बीपी घेतला नाही” दाबा", needWoman: "महिला निवडा",
   },
   en: {
     banner: "Demo: fictional data only. Not medical advice.",
@@ -43,6 +45,8 @@ const I18N = {
     pickWoman: "Pick a woman first", listening: "Listening…", working: "Working…", again2: "Say it again",
     tracker: (m, n, rs) => `${m} of ${n} antenatal visits logged. Bundle Rs ${rs} pending (illustrative, nothing is submitted)`,
     rbHint: "Press Read back, then Correct", strictHint: "This number is at danger level or near a threshold. Check it digit by digit again.",
+    confirmedBtn: "✓ Confirmed", confirmedMsg: "✓ BP and Hb checked", needsTitle: "Still needed to save: ",
+    needRb: "confirm the BP/Hb read-back", needFix: "fix the wrong numbers", needBp: "give the BP or tap “No BP taken”", needWoman: "pick a woman",
   },
 };
 let lang = localStorage.getItem("lang") || "mr";
@@ -83,7 +87,7 @@ function say(text, l) {
   } catch { /* text is already on screen */ }
 }
 
-// Spoken read-back of BP and Hb digits. Sarvam voice when the server has a key, browser voice otherwise or on any failure.
+// Spoken read-back of BP and Hb digits. ElevenLabs voice when the server has a working key, the browser voice otherwise or on any failure.
 // Only numbers are sent to /api/tts; the server builds the sentence, so danger signs can never be spoken.
 let readbackAudio = null;
 async function speakReadback(rb, text, strict) {
@@ -92,14 +96,30 @@ async function speakReadback(rb, text, strict) {
   if (state.health && state.health.tts) {
     try {
       const out = await api("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bp_systolic: rb.bp_systolic, bp_diastolic: rb.bp_diastolic, haemoglobin: rb.haemoglobin, lang }) }, 7000);
+      toast(out.text); // show exactly the sentence being spoken, in the spoken language
       const a = new Audio(`data:${out.mime};base64,${out.audio}`);
       readbackAudio = a;
       if (strict) a.addEventListener("ended", () => { if (readbackAudio === a) { a.currentTime = 0; readbackAudio = null; a.play().catch(() => {}); } }, { once: true });
       await a.play();
       return;
-    } catch { /* fall through to the browser voice */ }
+    } catch { refreshHealth(); /* fall through to the browser voice */ }
   }
   say(strict ? `${text} ${text}` : text, ttsLang());
+}
+
+// Re-read the server's voice status after a failure and show why the browser voice or recognition is being used.
+async function refreshHealth() {
+  try { state.health = await api("/api/health"); showStatusNotice(); } catch { /* keep the old status */ }
+}
+function showStatusNotice() {
+  const h = state.health;
+  if (!h) return;
+  const notes = [];
+  if (!h.stt) notes.push("No speech key set: using browser speech recognition if available");
+  if (!h.keys.gemini && !h.keys.anthropic) notes.push("Gemini key not set: using the offline parser");
+  const box = $("notice");
+  box.hidden = notes.length === 0;
+  if (notes.length) box.textContent = `${notes.join(". ")}. Samples and typed input always work.`;
 }
 
 // ---------- network ----------
@@ -150,7 +170,7 @@ async function flushQueue() {
   showQueueCount();
 }
 async function showQueueCount() {
-  try { const n = ((await qAll()) || []).length; const p = $("notice"); if (n) { p.hidden = false; p.textContent = `Waiting to sync: ${n}`; } else if (!state.health || (state.health.keys.sarvam && (state.health.keys.gemini || state.health.keys.anthropic))) p.hidden = true; } catch { /* no idb */ }
+  try { const n = ((await qAll()) || []).length; const p = $("notice"); if (n) { p.hidden = false; p.textContent = `Waiting to sync: ${n}`; } else if (!state.health || (state.health.stt && (state.health.keys.gemini || state.health.keys.anthropic))) p.hidden = true; } catch { /* no idb */ }
 }
 
 // ---------- static text ----------
@@ -203,7 +223,7 @@ function renderSamples() {
 async function onMic() {
   if (recording) { recording.stop(); return; }
   if (!state.woman) { setStatus(t("pickWoman")); toast(t("pickWoman")); return; }
-  const canServer = state.health && state.health.keys.sarvam && navigator.mediaDevices && window.MediaRecorder && !state.forceBrowser;
+  const canServer = state.health && state.health.stt && navigator.mediaDevices && window.MediaRecorder && !state.forceBrowser;
   try {
     if (canServer) await startServerRecording();
     else if (SR) startBrowserRecognition();
@@ -231,8 +251,10 @@ async function startServerRecording() {
       handleTranscript(out.transcript);
     } catch (e) {
       state.forceBrowser = true;
-      setStatus(`Could not transcribe (${e.problem ? e.problem.code : "network"}). Tap again to use browser speech, or type.`);
-      toast("Could not transcribe. Tap again, or use a sample or type.");
+      await refreshHealth(); // learn whether the server voice is paused, so the next tap goes straight to browser speech
+      const why = state.health && state.health.voice_error ? ` Voice service rejected the key (${state.health.voice_error.status}).` : "";
+      setStatus(`Could not transcribe (${e.problem ? e.problem.code : "network"}).${why} Tap and speak again: the browser's speech recognition is used now. Or use a sample, or type.`);
+      toast("Could not transcribe. Tap and speak again, or use a sample or type.");
     }
   };
   mr.start();
@@ -347,12 +369,22 @@ function recompute(speakIfNew = false) {
   const strict = ev.strict.bp || ev.strict.hb || state.disagreements.length > 0;
   $("readback").hidden = !text;
   $("readback").classList.toggle("strict", Boolean(strict));
-  $("readbackText").textContent = textEn;
-  $("rbState").textContent = strict ? t("strictHint") : state.rbConfirmed ? "✓" : t("rbHint");
+  $("readbackText").textContent = lang === "mr" ? readbackText(rb, "mr") : textEn; // same language as the rest of the screen
+  // Confirmed state must be unmistakable: a confirmed value shows a tick even when it is danger-level.
+  $("rbState").textContent = state.rbConfirmed ? t("confirmedMsg") : strict ? t("strictHint") : t("rbHint");
+  $("readback").classList.toggle("done", state.rbConfirmed);
+  $("confirmRB").classList.toggle("confirmed", state.rbConfirmed);
+  $("confirmRB").textContent = state.rbConfirmed ? t("confirmedBtn") : t("confirmRB");
   $("confirmRB").disabled = !text;
   $("confirmRB").setAttribute("aria-pressed", String(state.rbConfirmed));
   $("speak").onclick = () => speakReadback(rb, text, strict);
-  $("confirmRB").onclick = () => { state.rbConfirmed = true; recompute(); };
+  $("confirmRB").onclick = () => {
+    state.rbConfirmed = true;
+    window.speechSynthesis && window.speechSynthesis.cancel();
+    recompute();
+    const next = document.querySelector("#safety .safety:not(.ok)"); // take the user to what is still missing
+    if (next) next.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
   if (speakIfNew && text && state.lastAutoSpoken !== text) { state.lastAutoSpoken = text; speakReadback(rb, text, strict); }
 
   // headache without BP: ask once
@@ -380,6 +412,14 @@ function recompute(speakIfNew = false) {
   const unanswered = SAFETY.some((g) => !isAnswered(g.field, r[g.field]));
   const rbOk = !text || state.rbConfirmed;
   $("save").disabled = !(state.woman && !ev.invalid.length && !unanswered && rbOk && !needAsk);
+  // Say exactly why Save is locked, so a greyed button never looks broken.
+  const needs = [];
+  if (!state.woman) needs.push(t("needWoman"));
+  if (ev.invalid.length) needs.push(t("needFix"));
+  if (!rbOk) needs.push(t("needRb"));
+  if (needAsk) needs.push(t("needBp"));
+  for (const g of SAFETY) if (!isAnswered(g.field, r[g.field])) needs.push(t(g.key));
+  $("saveNeeds").textContent = needs.length ? `${t("needsTitle")}${needs.join(", ")}` : "";
   $("saveMsg").textContent = "";
   return ev;
 }
@@ -456,11 +496,7 @@ async function boot() {
     $("notice").textContent = "Cannot reach the server. Check that docker compose is running.";
     return;
   }
-  const keys = state.health.keys;
-  const missing = [];
-  if (!keys.sarvam) missing.push("Sarvam speech key not set: using browser speech recognition if available");
-  if (!keys.gemini && !keys.anthropic) missing.push("Gemini key not set: using the offline parser");
-  if (missing.length) { $("notice").hidden = false; $("notice").textContent = `${missing.join(". ")}. Samples and typed input always work.`; }
+  showStatusNotice();
   applyLang();
   window.speechSynthesis && (window.speechSynthesis.onvoiceschanged = () => { if (!$("screen-confirm").hidden) recompute(); });
   flushQueue();

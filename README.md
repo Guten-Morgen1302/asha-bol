@@ -34,8 +34,7 @@ Copy `.env.example` to `.env` to enable them.
 
 | Variable | What it does if set | If not set |
 |---|---|---|
-| `SARVAM_API_KEY` | Speech-to-text via Sarvam (text-to-speech is not built) | Uses browser speech recognition (Chrome), else samples or typing |
-| `STT_MODEL` | Sarvam model id (default `saaras:v3`, unverified) | n/a |
+| `ELEVENLABS_API_KEY` | Speech-to-text (Scribe) and the spoken BP/Hb read-back via ElevenLabs. `ELEVENLABS_VOICE_ID`, `ELEVENLABS_TTS_MODEL` (default `eleven_v3`), `ELEVENLABS_STT_MODEL` (default `scribe_v1`), `ELEVENLABS_STT_LANG` and `VOICE_ENABLED` tune it. All untested with a real key | Uses browser speech recognition (Chrome), else samples or typing; read-back uses the browser voice |
 | `GEMINI_API_KEY` | Language-model extraction with a strict JSON schema (Gemini) | Uses the built-in offline parser |
 | `GEMINI_MODEL` | Gemini model id (default `gemini-2.5-flash`, unverified). `ANTHROPIC_API_KEY` still works as an alternative if no Gemini key is set | n/a |
 | `DEMO_PASSCODE` | Requires header `x-demo-passcode` on save and paid routes | Open demo |
@@ -44,7 +43,7 @@ Copy `.env.example` to `.env` to enable them.
 
 ## How the safety loop works
 
-1. Speech becomes text (Sarvam, browser recognition, a sample chip or typing).
+1. Speech becomes text (ElevenLabs Scribe, browser recognition, a sample chip or typing).
 2. Extraction fills 12 stored columns. Every BP and Hb value must carry the exact words it came from. If a language model is used, its BP and Hb are cross-checked against the offline parser, and any disagreement forces the digit question again.
 3. **Read-back is mandatory** for any BP or Hb value: Save stays locked until it is confirmed. Danger-level or near-threshold values get a stricter prompt.
 4. Bleeding, baby movement and headache **never default to normal**: each needs an explicit answer (spoken or tapped) before Save.
@@ -64,9 +63,9 @@ Headache or blurred vision with no BP: ask once ("BP kiti?"); if there is still 
 
 ## Honest limits
 
-- **Tested here:** rules (28 cases), the parser on the five samples and on real Sarvam transcripts, API behavior, the zero-key container start, a headless-browser run of the sample flow, and a live run with real keys: speech synthesized by Sarvam, transcribed by Sarvam speech-to-text (`saaras:v3`, Marathi) and extracted by Gemini (`gemini-2.5-flash`, thinking off, about 2 s). All five samples gave the expected flags.
-- **Not tested with a real voice:** the live run used synthesized speech (one voice, clean audio), not a person speaking with accent, noise and family in the room. Sarvam returns Devanagari text and sometimes mishears (for example Hb as "एचपी", nine as "नो"); the parser handles the cases seen so far. The Anthropic path is untested against the real API.
-- **Not tested:** live microphone input, Marathi support in browser speech recognition, spoken read-back voices (uses the browser's `speechSynthesis`; Sarvam text-to-speech is not implemented), real phones and Safari.
+- **Tested here:** rules (28 cases), the parser on the five samples and on real Devanagari speech-to-text transcripts, API behavior with mocked providers, the zero-key container start, a headless-browser run of the sample flow, and a live run with real keys using Gemini extraction (`gemini-2.5-flash`, thinking off, about 2 s). All five samples gave the expected flags.
+- **Not tested with a real voice:** earlier live runs used synthesized speech (one voice, clean audio), not a person speaking with accent, noise and family in the room. Speech-to-text engines return Devanagari and sometimes mishear (for example Hb as "एचपी"); the parser handles the cases seen so far.
+- **Not tested:** the ElevenLabs speech-to-text and text-to-speech paths against the real API (only mocked), Marathi quality of the ElevenLabs voice and transcripts, live microphone input, Marathi support in browser speech recognition, real phones and Safari. The Anthropic extraction path (optional, used only if `ANTHROPIC_API_KEY` is set) is untested against the real API.
 - Storage is a JSON file in a Docker volume, not a hosted database.
 - No service worker: the manifest is there but there is no offline mode; failed saves are queued in IndexedDB and retried.
 - The Marathi UI labels and Roman-script samples were written without a native speaker's review.

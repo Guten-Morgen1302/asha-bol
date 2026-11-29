@@ -25,7 +25,7 @@ check() { # name, expected substring, actual
   if printf '%s' "$3" | grep -q "$2"; then echo "PASS  $1"; else echo "FAIL  $1 (wanted '$2')"; echo "$3" | head -c 400; echo; exit 1; fi
 }
 
-H=$(curl -fsS "$BASE/api/health");              check "health: keys not set"          '"sarvam":false,"gemini":false,"anthropic":false' "$H"
+H=$(curl -fsS "$BASE/api/health");              check "health: keys not set"          '"elevenlabs":false,"gemini":false,"anthropic":false' "$H"
 P=$(curl -fsS "$BASE/");                         check "main screen served"            'ASHA Bol' "$P"
 A=$(curl -fsS "$BASE/anm");                      check "/anm served"                   'Nurse list' "$A"
 W=$(curl -fsS "$BASE/api/women");                check "seed women and samples"        'Sunita Jadhav' "$W"

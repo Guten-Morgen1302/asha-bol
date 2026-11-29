@@ -23,7 +23,7 @@ const ORDINALS = {
 const NEG = new Set(["nahi", "nahin", "nahee", "naahi", "no", "none", "nai", "nako", "nahi."]);
 const SEP = new Set(["by", "over", "upon", "bai", "/"]);
 
-// Sarvam returns Devanagari with Devanagari digits. Map the words and digits this parser needs onto the Roman forms it already knows.
+// Speech-to-text returns Devanagari with Devanagari digits. Map the words and digits this parser needs onto the Roman forms it already knows.
 const DEV_DIGITS = { "०": "0", "१": "1", "२": "2", "३": "3", "४": "4", "५": "5", "६": "6", "७": "7", "८": "8", "९": "9" };
 const DEV_WORDS = {
   // fields
@@ -39,7 +39,7 @@ const DEV_WORDS = {
   "आठवडे": "week", "आठवडा": "week", "आठवड्यांनी": "athavadyanni", "आठवड्यात": "athavadyat", "पुढच्या": "pudhchya", "पुढची": "pudhchi",
   "वजन": "vajan", "किलो": "kilo", "हालचाल": "hilchal", "सामान्य": "normal", "नॉर्मल": "normal", "कमी": "kami",
   "गोळी": "goli", "गोळ्या": "goli", "आयएफए": "ifa", "बेबी": "baby", "मूव्हमेंट": "movement", "मुव्हमेंट": "movement", "मूवमेंट": "movement", "मुवमेंट": "movement",
-  // variants seen in real Sarvam output (2026-11-29): BP heard as डीपी, English numbers spelled in Devanagari
+  // variants seen in real speech-to-text output (2026-11-29): BP heard as डीपी, English numbers spelled in Devanagari
   "डीपी": "bp", "बीपि": "bp", "दुखताय": "dukhtay", "दुखतेय": "dukhtay", "धुंडी": "dhundhi", "गोली": "goli", "पॉईंट": "point",
   "वन": "one", "टू": "two", "थ्री": "three", "फोर": "four", "फाईव्ह": "five", "फाइव्ह": "five", "सिक्स": "six", "सेव्हन": "seven", "एट": "eight", "नाईन": "nine", "नाइन": "nine", "टेन": "ten",
   "ट्वेंटी": "twenty", "थर्टी": "thirty", "फोर्टी": "forty", "फिफ्टी": "fifty", "सिक्स्टी": "sixty", "सेव्हन्टी": "seventy", "एटी": "eighty", "नाइंटी": "ninety", "हंड्रेड": "hundred",

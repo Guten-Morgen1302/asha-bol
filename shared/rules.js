@@ -129,7 +129,7 @@ const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "e
 const DEV = ["०", "१", "२", "३", "४", "५", "६", "७", "८", "९"];
 
 function digitWords(n, map) {
-  return String(n).split("").map((c) => (c === "." ? (map === DEV ? "पूर्णांक" : "point") : map[Number(c)])).join(" ");
+  return String(n).split("").map((c) => (c === "." ? (map === DEV ? "पॉइंट" : "point") : map[Number(c)])).join(" ");
 }
 
 const MR_WORDS = ["शून्य", "एक", "दोन", "तीन", "चार", "पाच", "सहा", "सात", "आठ", "नऊ"];

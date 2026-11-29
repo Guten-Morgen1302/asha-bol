@@ -93,8 +93,8 @@ test("digit forms: 150/100 and 138 over 88", () => {
   assert.deepEqual([b.bp_systolic, b.bp_diastolic], [138, 88]);
 });
 
-test("Devanagari transcript from Sarvam (real output): digits, 'by', Hb heard as एचपी, negation", () => {
-  // Captured from the live Sarvam speech-to-text route on 2026-11-29.
+test("Devanagari transcript from speech-to-text (real output): digits, 'by', Hb heard as एचपी, negation", () => {
+  // Captured from a live speech-to-text run on 2026-11-29.
   const { fields: f } = parse("मीना शिंदे बीपी १५० बाय १०० एचपी ७.१ ब्लीडिंग नाही.");
   assert.equal(f.woman_name, "Meena Shinde");
   assert.equal(f.bp_systolic, 150);
@@ -103,7 +103,7 @@ test("Devanagari transcript from Sarvam (real output): digits, 'by', Hb heard as
   assert.equal(f.bleeding, false);
 });
 
-test("Devanagari: real Sarvam transcripts for samples 2 and 4 (English numbers in Devanagari, BP heard as डीपी)", () => {
+test("Devanagari: real speech-to-text transcripts for samples 2 and 4 (English numbers in Devanagari, BP heard as डीपी)", () => {
   const a = parse("मीना शिंदे आठवा महिना बीपी वन फिफ्टी बाय हंड्रेड एचबी सात पॉईंट एक डोक दुखताय आणि धुंडी येते गोळी दिली पुढच्या आठवड्यात").fields;
   assert.deepEqual([a.woman_name, a.months_pregnant, a.bp_systolic, a.bp_diastolic, a.haemoglobin, a.headache_or_blurred_vision, a.next_visit_date], ["Meena Shinde", 8, 150, 100, 7.1, true, "2026-12-06"]);
   const b = parse("रेखा गायकवाड सहावा महिना डीपी सत्तर बाय एकशे दहा एचबी दहा गोली दिल्या").fields;
@@ -199,7 +199,7 @@ test("gemini path: errors, junk and timeouts fall back to the offline parser", a
   assert.match(slow.note, /timed out/);
 });
 
-// Regression tests for three failures seen in the live Sarvam + Gemini run on 2026-11-29.
+// Regression tests for three failures seen in the live speech-to-text + Gemini run on 2026-11-29.
 const DEV2 = "मीना शिंदे आठवा महिना बीपी वन फिफ्टी बाय हंड्रेड एच बी सात पॉईंट एक डोके दुखताय आणि धोंडी येते गोळी दिली पुढच्या आठवड्यात.";
 const DEV4 = "रेखा गायकवाड सहावा महिना बीपी सत्तर बाय एकशे दहा एचबी दहा गोली दिल्या.";
 const run = (transcript, modelOut) => extract(transcript, { women: seed.women, today: TODAY, geminiKey: "gk", geminiModel: "m", fetchImpl: async () => geminiResponse(modelOut) });
