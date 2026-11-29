@@ -18,7 +18,7 @@ Speak one sentence in Marathi, Hindi or English. Get a checked visit record, a m
   <img src="docs/media/demo.gif" alt="Demo: speak, read-back, confirm" width="320">
 </p>
 
-<p align="center"><a href="https://youtu.be/F58I8FHgN0E"><b>Watch the 2-minute demo on YouTube</b></a></p>
+<p align="center"><a href="https://youtu.be/F58I8FHgN0E"><b>Watch the 2-minute demo on YouTube</b></a> &nbsp;·&nbsp; <a href="https://asha-bol.vercel.app"><b>Try the live demo</b></a></p>
 
 > **Demo with fictional data only. Not medical advice.** Danger thresholds are demo values pending clinical review.
 > Built for the Scaler x Wispr Flow "India Runs on Voice" hackathon, Round 2.
@@ -42,7 +42,7 @@ Open **http://localhost:3000**. The app starts with **no `.env` file and no API 
 | `/anm` | Nurse list: read-only, flagged women first, no login |
 | `/api/health` | Which keys are set and which voice provider is active |
 
-No Docker? `node server.js` (Node 20 or newer, nothing to install). Tests: `npm test`. Zero-key container smoke test: `bash scripts/smoke.sh`. Clear demo data: `npm run reset`.
+The live demo (`api/index.js` + `vercel.json`) runs the same server as a Vercel function with no keys; its saved records live in temporary storage and reset. No Docker? `node server.js` (Node 20 or newer, nothing to install). Tests: `npm test`. Zero-key container smoke test: `bash scripts/smoke.sh`. Clear demo data: `npm run reset`.
 
 ## The problem
 

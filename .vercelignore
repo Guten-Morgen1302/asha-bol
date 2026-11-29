@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+video
+docs
+test
+runtime-data
+runtime-rec
+node_modules
+scripts

@@ -13,3 +13,5 @@ video/record/raw/
 video/record/audio/
 video/record/demo-recording.mp4
 runtime-rec/
+
+.vercel
