@@ -83,6 +83,25 @@ function say(text, l) {
   } catch { /* text is already on screen */ }
 }
 
+// Spoken read-back of BP and Hb digits. Sarvam voice when the server has a key, browser voice otherwise or on any failure.
+// Only numbers are sent to /api/tts; the server builds the sentence, so danger signs can never be spoken.
+let readbackAudio = null;
+async function speakReadback(rb, text, strict) {
+  toast(text);
+  if (readbackAudio) { readbackAudio.pause(); readbackAudio = null; }
+  if (state.health && state.health.tts) {
+    try {
+      const out = await api("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bp_systolic: rb.bp_systolic, bp_diastolic: rb.bp_diastolic, haemoglobin: rb.haemoglobin, lang }) }, 7000);
+      const a = new Audio(`data:${out.mime};base64,${out.audio}`);
+      readbackAudio = a;
+      if (strict) a.addEventListener("ended", () => { if (readbackAudio === a) { a.currentTime = 0; readbackAudio = null; a.play().catch(() => {}); } }, { once: true });
+      await a.play();
+      return;
+    } catch { /* fall through to the browser voice */ }
+  }
+  say(strict ? `${text} ${text}` : text, ttsLang());
+}
+
 // ---------- network ----------
 async function api(path, opts = {}, timeoutMs = 8000) {
   const ctl = new AbortController();
@@ -332,9 +351,9 @@ function recompute(speakIfNew = false) {
   $("rbState").textContent = strict ? t("strictHint") : state.rbConfirmed ? "✓" : t("rbHint");
   $("confirmRB").disabled = !text;
   $("confirmRB").setAttribute("aria-pressed", String(state.rbConfirmed));
-  $("speak").onclick = () => say(strict ? `${text} ${text}` : text, ttsLang());
+  $("speak").onclick = () => speakReadback(rb, text, strict);
   $("confirmRB").onclick = () => { state.rbConfirmed = true; recompute(); };
-  if (speakIfNew && text && state.lastAutoSpoken !== text) { state.lastAutoSpoken = text; say(strict ? `${text} ${text}` : text, ttsLang()); }
+  if (speakIfNew && text && state.lastAutoSpoken !== text) { state.lastAutoSpoken = text; speakReadback(rb, text, strict); }
 
   // headache without BP: ask once
   const needAsk = ev.askBp && !state.askedBp;

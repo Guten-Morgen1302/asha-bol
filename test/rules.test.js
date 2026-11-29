@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluate, validateRecord, readbackText } from "../shared/rules.js";
+import { evaluate, validateRecord, readbackText, readbackSpeech } from "../shared/rules.js";
 
 const base = { woman_name: "Test", months_pregnant: 6, bp_systolic: null, bp_diastolic: null, haemoglobin: null, weight_kg: null, iron_tablets_given: null, bleeding: false, swelling: null, headache_or_blurred_vision: false, baby_movement: "normal", next_visit_date: null };
 const codes = (r) => evaluate({ ...base, ...r }).flags.map((f) => f.code).sort();
@@ -68,6 +68,15 @@ test("read-back text covers only BP and Hb digits, never danger signs", () => {
   assert.match(t, /Hb nine point two/);
   assert.doesNotMatch(t, /bleed/i);
   assert.equal(readbackText(base, "en"), "");
+});
+
+test("readbackSpeech: digits in words, BP and Hb only, English and Marathi, empty when nothing to say", () => {
+  const r = { ...base, bp_systolic: 150, bp_diastolic: 100, haemoglobin: 7.1, bleeding: true, headache_or_blurred_vision: true };
+  assert.equal(readbackSpeech(r, "en"), "B P one five zero over one zero zero. H B seven point one. Correct?");
+  assert.equal(readbackSpeech(r, "mr"), "बी पी एक पाच शून्य बाय एक शून्य शून्य. एच बी सात पॉइंट एक. बरोबर आहे का?");
+  assert.doesNotMatch(readbackSpeech(r, "en"), /bleed|headache|refer/i);
+  assert.equal(readbackSpeech({ ...base, haemoglobin: 9 }, "en"), "H B nine. Correct?");
+  assert.equal(readbackSpeech(base, "en"), "");
 });
 
 test("validateRecord rejects wrong types and long names", () => {

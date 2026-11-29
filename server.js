@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { evaluate, validateRecord, THRESHOLDS_VERSION } from "./shared/rules.js";
+import { evaluate, validateRecord, readbackSpeech, THRESHOLDS_VERSION } from "./shared/rules.js";
 import { istToday } from "./shared/parse.js";
 import { extract } from "./src/extract.js";
 import { ProblemError, sendProblem } from "./src/problem.js";
@@ -23,6 +23,10 @@ export function createApp(env = process.env, deps = {}) {
     geminiKey: env.GEMINI_API_KEY || "",
     geminiModel: env.GEMINI_MODEL || "gemini-2.5-flash",
     sttModel: env.STT_MODEL || "saaras:v3",
+    voiceEnabled: env.VOICE_ENABLED !== "0",
+    ttsVoice: env.SARVAM_VOICE || "ritu",
+    ttsLang: env.SARVAM_LANG || "",
+    ttsModel: env.SARVAM_TTS_MODEL || "bulbul:v3",
     extractModel: env.EXTRACT_MODEL || "claude-sonnet-5-5",
     passcode: env.DEMO_PASSCODE || "",
     rateLimit: Number(env.RATE_LIMIT_PER_MIN || 120),
@@ -104,6 +108,46 @@ export function createApp(env = process.env, deps = {}) {
     } finally { clearTimeout(timer); }
   }
 
+  // Spoken read-back. The route takes NUMBERS only and builds the sentence itself, so it can never speak a danger sign.
+  const ttsCache = new Map();
+  async function handleTts(req, res) {
+    requirePasscode(req);
+    if (!cfg.sarvamKey || !cfg.voiceEnabled) throw new ProblemError("TTS_KEY_NOT_SET", "Sarvam text-to-speech is off (SARVAM_API_KEY not set or VOICE_ENABLED=0). The browser voice is used instead.");
+    const body = await readJson(req);
+    const num = (v, lo, hi) => (v === null || v === undefined ? null : typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : undefined);
+    const rec = { bp_systolic: num(body.bp_systolic, 0, 400), bp_diastolic: num(body.bp_diastolic, 0, 400), haemoglobin: num(body.haemoglobin, 0, 30) };
+    if (Object.values(rec).some((v) => v === undefined)) throw new ProblemError("BAD_REQUEST", "bp_systolic, bp_diastolic and haemoglobin must be numbers or null.");
+    const lang = body.lang === "mr" || body.lang === "en" ? body.lang : cfg.ttsLang.startsWith("mr") ? "mr" : "en";
+    const text = readbackSpeech(rec, lang);
+    if (!text) throw new ProblemError("BAD_REQUEST", "Nothing to read back: send a BP pair or a haemoglobin value.");
+    const code = lang === "mr" ? "mr-IN" : "en-IN";
+    const cacheKey = `${code}|${cfg.ttsVoice}|${cfg.ttsModel}|${text}`;
+    if (ttsCache.has(cacheKey)) return json(res, 200, { ...ttsCache.get(cacheKey), cached: true });
+    if (paidCallsToday() >= cfg.paidCap) throw new ProblemError("SPEND_CAP", "Daily paid-call cap reached. The browser voice is used instead.", { retry_after: 3600 });
+    bumpPaid();
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const r = await fetchImpl("https://api.sarvam.ai/text-to-speech", {
+        method: "POST",
+        signal: ctl.signal,
+        headers: { "api-subscription-key": cfg.sarvamKey, "content-type": "application/json" },
+        body: JSON.stringify({ text, target_language_code: code, speaker: cfg.ttsVoice, model: cfg.ttsModel }),
+      });
+      if (!r.ok) throw new ProblemError("TTS_UPSTREAM", `Text-to-speech service returned status ${r.status}.`);
+      const j = await r.json().catch(() => null);
+      const audio = j && Array.isArray(j.audios) && typeof j.audios[0] === "string" ? j.audios[0] : "";
+      if (!audio) throw new ProblemError("TTS_UPSTREAM", "Text-to-speech returned no audio.");
+      const out = { audio, mime: "audio/wav", provider: "sarvam", text };
+      if (ttsCache.size >= 100) ttsCache.delete(ttsCache.keys().next().value);
+      ttsCache.set(cacheKey, out);
+      json(res, 200, out);
+    } catch (e) {
+      if (e instanceof ProblemError) throw e;
+      throw new ProblemError("TTS_UPSTREAM", e.name === "AbortError" ? "Text-to-speech timed out after 6 s." : "Text-to-speech service unreachable.");
+    } finally { clearTimeout(timer); }
+  }
+
   async function handleExtract(req, res) {
     const body = await readJson(req);
     const transcript = typeof body.transcript === "string" ? body.transcript.slice(0, 2000) : "";
@@ -163,10 +207,11 @@ export function createApp(env = process.env, deps = {}) {
       if (url.pathname.startsWith("/api/")) {
         const wait = rateLimited(req.socket.remoteAddress || "?");
         if (wait) throw new ProblemError("RATE_LIMITED", `Rate limit is ${cfg.rateLimit} requests per minute.`, { retry_after: wait });
-        if (req.method === "GET" && url.pathname === "/api/health") return json(res, 200, { ok: true, thresholds_version: THRESHOLDS_VERSION, keys: { sarvam: Boolean(cfg.sarvamKey), gemini: Boolean(cfg.geminiKey), anthropic: Boolean(cfg.anthropicKey) }, passcode_required: Boolean(cfg.passcode), paid_calls_today: paidCallsToday(), paid_call_cap: cfg.paidCap, records: store.data.records.length });
+        if (req.method === "GET" && url.pathname === "/api/health") return json(res, 200, { ok: true, thresholds_version: THRESHOLDS_VERSION, keys: { sarvam: Boolean(cfg.sarvamKey), gemini: Boolean(cfg.geminiKey), anthropic: Boolean(cfg.anthropicKey) }, tts: Boolean(cfg.sarvamKey && cfg.voiceEnabled), passcode_required: Boolean(cfg.passcode), paid_calls_today: paidCallsToday(), paid_call_cap: cfg.paidCap, records: store.data.records.length });
         if (req.method === "GET" && url.pathname === "/api/women") return json(res, 200, { asha: seed.asha, women: seed.women, samples: seed.samples, bundle: { size: cfg.bundleSize, rs: cfg.bundleRs } });
         if (req.method === "GET" && url.pathname === "/api/records") return json(res, 200, { records: store.list(100) });
         if (req.method === "POST" && url.pathname === "/api/stt") return await handleStt(req, res);
+        if (req.method === "POST" && url.pathname === "/api/tts") return await handleTts(req, res);
         if (req.method === "POST" && url.pathname === "/api/extract") return await handleExtract(req, res);
         if (req.method === "POST" && url.pathname === "/api/records") return await handleSave(req, res);
         throw new ProblemError("NOT_FOUND", `No route for ${req.method} ${url.pathname}.`);

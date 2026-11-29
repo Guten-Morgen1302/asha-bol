@@ -132,6 +132,29 @@ function digitWords(n, map) {
   return String(n).split("").map((c) => (c === "." ? (map === DEV ? "पूर्णांक" : "point") : map[Number(c)])).join(" ");
 }
 
+const MR_WORDS = ["शून्य", "एक", "दोन", "तीन", "चार", "पाच", "सहा", "सात", "आठ", "नऊ"];
+
+function speechDigits(n, words, pointWord) {
+  return String(n).split("").map((c) => (c === "." ? pointWord : words[Number(c)])).join(" ");
+}
+
+/**
+ * Text sent to a text-to-speech engine: BP and Hb digits only, one digit at a time, in words.
+ * It is built from numbers, never from free text, so danger signs can never be spoken.
+ */
+export function readbackSpeech(r, lang = "en") {
+  const mr = lang === "mr";
+  const words = mr ? MR_WORDS : WORDS;
+  const point = mr ? "पॉइंट" : "point";
+  const parts = [];
+  if (isNum(r.bp_systolic) && isNum(r.bp_diastolic)) {
+    parts.push(mr ? `बी पी ${speechDigits(r.bp_systolic, words, point)} बाय ${speechDigits(r.bp_diastolic, words, point)}` : `B P ${speechDigits(r.bp_systolic, words, point)} over ${speechDigits(r.bp_diastolic, words, point)}`);
+  }
+  if (isNum(r.haemoglobin)) parts.push(mr ? `एच बी ${speechDigits(r.haemoglobin, words, point)}` : `H B ${speechDigits(r.haemoglobin, words, point)}`);
+  if (!parts.length) return "";
+  return parts.join(". ") + (mr ? ". बरोबर आहे का?" : ". Correct?");
+}
+
 /** Digit-by-digit read-back text. Only BP and Hb. Never danger signs. */
 export function readbackText(r, lang = "en") {
   const map = lang === "mr" ? DEV : WORDS;

@@ -6,6 +6,8 @@ export const CODES = {
   SPEND_CAP: { status: 503, title: "Daily paid-call cap reached" },
   STT_UPSTREAM: { status: 503, title: "Speech-to-text failed" },
   STT_KEY_NOT_SET: { status: 503, title: "Speech-to-text key not set" },
+  TTS_KEY_NOT_SET: { status: 503, title: "Text-to-speech key not set or voice disabled" },
+  TTS_UPSTREAM: { status: 503, title: "Text-to-speech failed" },
   EXTRACT_INVALID: { status: 422, title: "Extraction failed" },
   SAVE_FAILED: { status: 500, title: "Save failed" },
   SAVE_INVALID: { status: 422, title: "Record is not ready to save" },
