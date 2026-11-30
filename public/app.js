@@ -194,10 +194,19 @@ function applyLang() {
   if (!$("screen-confirm").hidden) recompute();
 }
 
-function showScreen(name) {
+// Screens are history entries, so the browser's Back button (and the Back / New visit buttons) return to the home screen.
+let screen = "home";
+function paint(name) {
+  screen = name;
   for (const s of ["home", "confirm", "result"]) $(`screen-${s}`).hidden = s !== name;
   window.scrollTo(0, 0);
 }
+function showScreen(name) {
+  if (name === "home") { if (screen !== "home" && history.state && history.state.screen) { history.back(); return; } paint("home"); return; }
+  if (screen === "home") history.pushState({ screen: name }, ""); else history.replaceState({ screen: name }, "");
+  paint(name);
+}
+window.addEventListener("popstate", () => paint(history.state && history.state.screen && state.rec ? history.state.screen : "home"));
 function setStatus(text) { $("status").textContent = text || ""; }
 
 // ---------- home ----------
