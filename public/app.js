@@ -185,6 +185,7 @@ function applyLang() {
   $("speak").textContent = t("speakBtn");
   $("confirmRB").textContent = t("confirmRB");
   $("back").textContent = t("back");
+  $("backTop").textContent = `← ${t("back")}`;
   $("save").textContent = t("save");
   $("again").textContent = t("again");
   $("copy").textContent = t("copy");
@@ -489,6 +490,7 @@ $("copy").addEventListener("click", async () => {
 });
 $("again").addEventListener("click", () => { state.rec = null; state.woman = null; showScreen("home"); renderWomen(); setStatus(""); });
 $("back").addEventListener("click", () => { showScreen("home"); });
+$("backTop").addEventListener("click", () => { showScreen("home"); });
 $("mic").addEventListener("click", onMic);
 $("typedGo").addEventListener("click", () => { const v = $("typed").value.trim(); if (!v) return; if (!state.woman) { const p = parseTranscript(v, { women: state.data.women }); if (p.fields.woman_name) state.woman = p.fields.woman_name; } if (!state.woman) { setStatus(t("pickWoman")); return; } handleTranscript(v); });
 $("save").addEventListener("click", onSave);
